@@ -5,7 +5,7 @@ Monorepo con la API de la biblioteca virtual de Unity y su panel de administraci
 | Carpeta | Contenido |
 |---|---|
 | `backend/` | API en FastAPI + SQLite: endpoints públicos para Unity y endpoints admin protegidos con JWT. |
-| `frontend/` | Panel web en Vue 3 + Vite para gestionar libros *(en construcción)*. |
+| `frontend/` | Panel web en Vue 3 + Vite para gestionar libros y su contenido. |
 
 ## Backend
 
@@ -102,3 +102,50 @@ Validaciones: `titulo` y `autor` no vacíos, `anio` entre 0 y 2100 o `null`, `es
 - **Migraciones**: `init_db()` agrega columnas nuevas con `ALTER TABLE` si la BD es de una versión anterior (ver `app/db/database.py`). Una BD existente se actualiza sola al arrancar.
 - **Rate limit**: la clave es la IP del cliente. Si la API queda detrás de un proxy inverso, arranca uvicorn con `--forwarded-allow-ips <IP del proxy>` para que use la IP real del cliente (de `X-Forwarded-For`) y no limite al proxy.
 - **`usuarios.is_admin`**: la columna existe por compatibilidad pero no se usa; cualquier usuario creado con el CLI accede al panel.
+
+## Frontend
+
+Panel de administración: login, lista de libros y editor de libros con páginas en texto enriquecido.
+
+### Puesta en marcha
+
+Requiere Node 20.19+ (o 22.12+) y el backend corriendo. Desde `frontend/`:
+
+```bash
+npm install
+cp .env.example .env        # Windows: copy .env.example .env
+npm run dev                 # http://localhost:5173
+```
+
+`VITE_API_URL` en `frontend/.env` es la URL del backend (default `http://localhost:8000`). El origen del panel debe estar en `CORS_ORIGINS` del backend.
+
+Para producción: `npm run build` genera `frontend/dist/`, que se sirve como sitio estático. El servidor debe redirigir cualquier ruta a `index.html` (el router usa historial HTML5).
+
+### Stack
+
+Vue 3, Vite, vue-router, Pinia, Tailwind por CDN (sin build de CSS), iconos de [`@lucide/vue`](https://lucide.dev) (sucesor oficial de `lucide-vue-next`, que está deprecado), Tiptap para el editor y DOMPurify. Las peticiones usan `fetch` nativo (`src/api/client.js`).
+
+### Rutas
+
+| Ruta | Vista |
+|---|---|
+| `/login` | Inicio de sesión. |
+| `/` | Lista de libros (activos e inactivos). |
+| `/libros/nuevo` | Crear libro. |
+| `/libros/:id` | Editar o eliminar libro. |
+
+Sin sesión, cualquier ruta redirige a `/login` y, tras iniciar sesión, vuelve a la página pedida. Si el backend responde `401` (token vencido o inválido), se cierra la sesión y se pide iniciar de nuevo.
+
+### Contenido de las páginas
+
+- Cada página se edita con Tiptap y se guarda como **HTML** (`editor.getHTML()`) en `paginas[].texto`.
+- El editor solo permite negrita, itálica, títulos H1/H2, listas y citas. El resto de formatos de Tiptap está desactivado para que no aparezcan etiquetas que el panel no muestra.
+- Etiquetas que puede generar: `<p>`, `<strong>`, `<em>`, `<h1>`, `<h2>`, `<ul>`, `<ol>`, `<li>`, `<blockquote>`, `<br>`. El cliente de Unity debe convertirlas a su sistema de rich text.
+- `numero_pagina` se calcula por la posición de la página al guardar; las páginas se reordenan con las flechas.
+- La vista previa renderiza el HTML con `v-html` **solo después de sanitizarlo con DOMPurify**.
+
+### Seguridad
+
+- El token se guarda en `localStorage` (aceptable para este proyecto; en un producto real se usaría una cookie `httpOnly` + `SameSite`). Nunca se escribe en consola.
+- Validación local antes de enviar: título y autor obligatorios, categoría seleccionada, año entre 0 y 2100, URL de portada `http(s)`, al menos una página y ninguna vacía. Los errores del backend también se muestran.
+- La redirección tras el login solo acepta rutas internas.
