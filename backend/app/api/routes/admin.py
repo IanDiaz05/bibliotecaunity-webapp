@@ -238,3 +238,36 @@ async def crear_categoria(
             detail="Ya existe una categoría con ese nombre",
         )
     return CategoriaOut(id=cursor.lastrowid, nombre=body.nombre)
+
+
+@router.delete(
+    "/categorias/{categoria_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Eliminar categoría sin libros asociados",
+)
+async def eliminar_categoria(
+    categoria_id: int, db: aiosqlite.Connection = Depends(get_db)
+):
+    cursor = await db.execute(
+        """
+        DELETE FROM categorias
+        WHERE id = ?
+          AND NOT EXISTS (
+              SELECT 1 FROM libros WHERE categoria_id = ?
+          )
+        """,
+        (categoria_id, categoria_id),
+    )
+    await db.commit()
+    if cursor.rowcount == 0:
+        async with db.execute(
+            "SELECT 1 FROM categorias WHERE id = ?", (categoria_id,)
+        ) as check_cursor:
+            categoria_existe = await check_cursor.fetchone()
+        if categoria_existe is None:
+            raise HTTPException(status_code=404, detail="Categoría no encontrada")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No se puede eliminar la categoría porque tiene libros asociados",
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

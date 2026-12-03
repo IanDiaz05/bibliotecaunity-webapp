@@ -76,6 +76,7 @@ La contraseña se pide de forma interactiva (mínimo 8 caracteres) para que no q
 | DELETE | `/api/admin/libros/{id}` | Borra el libro y sus páginas. |
 | GET | `/api/admin/categorias` | `[{ id, nombre }]` |
 | POST | `/api/admin/categorias` | `{ nombre, descripcion? }`. `409` si el nombre ya existe. |
+| DELETE | `/api/admin/categorias/{id}` | Elimina una categoría solo si no tiene libros asociados; `409` si está en uso y `404` si no existe. |
 
 Payload de libro (POST y PUT):
 

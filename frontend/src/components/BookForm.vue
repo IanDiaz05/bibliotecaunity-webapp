@@ -1,6 +1,6 @@
 <script setup>
 import { nextTick, ref } from "vue";
-import { CheckCircle2, CircleSlash, Plus, Save, X } from "@lucide/vue";
+import { CheckCircle2, CircleSlash, Plus, Save, Trash2, X } from "@lucide/vue";
 
 import AppButton from "./AppButton.vue";
 import { categoriasApi } from "../api/client";
@@ -11,7 +11,7 @@ const props = defineProps({
   categorias: { type: Array, required: true },
   errors: { type: Object, default: () => ({}) },
 });
-const emit = defineEmits(["categoria-created"]);
+const emit = defineEmits(["categoria-created", "categoria-deleted"]);
 
 const inputClass =
   "block h-10 w-full rounded-lg border px-3 text-sm shadow-sm focus:outline-none focus:ring-2";
@@ -37,6 +37,7 @@ async function startCreatingCat() {
 const newCat = ref("");
 const catError = ref("");
 const catLoading = ref(false);
+const deletingCat = ref(false);
 
 async function createCategoria() {
   catError.value = "";
@@ -55,6 +56,23 @@ async function createCategoria() {
     catError.value = e.detail;
   } finally {
     catLoading.value = false;
+  }
+}
+
+async function deleteCategoria() {
+  const categoria = props.categorias.find((cat) => cat.id === form.value.categoria_id);
+  if (!categoria) return;
+  if (!window.confirm(`¿Eliminar la categoría "${categoria.nombre}"?`)) return;
+
+  catError.value = "";
+  deletingCat.value = true;
+  try {
+    await categoriasApi.remove(categoria.id);
+    emit("categoria-deleted", categoria.id);
+  } catch (e) {
+    catError.value = e.detail;
+  } finally {
+    deletingCat.value = false;
   }
 }
 </script>
@@ -82,11 +100,21 @@ async function createCategoria() {
     <div class="sm:col-span-6">
       <label for="categoria" class="mb-1 block text-sm font-medium text-slate-700">Categoría <span class="text-red-500">*</span></label>
       <div v-if="!creatingCat" class="flex gap-2">
-        <select id="categoria" v-model="form.categoria_id" :class="[fieldClass('categoria_id'), 'bg-white']" :aria-invalid="!!errors.categoria_id">
+        <select id="categoria" v-model="form.categoria_id" :class="[fieldClass('categoria_id'), 'bg-white min-w-0 flex-1']" :aria-invalid="!!errors.categoria_id">
           <option :value="null" disabled>Selecciona una categoría</option>
           <option v-for="cat in categorias" :key="cat.id" :value="cat.id">{{ cat.nombre }}</option>
         </select>
-        <AppButton variant="secondary" :icon="Plus" class="shrink-0" @click="startCreatingCat">Nueva</AppButton>
+        <AppButton variant="secondary" :icon="Plus" class="shrink-0" :disabled="deletingCat" @click="startCreatingCat">Nueva</AppButton>
+        <AppButton
+          variant="ghost-danger"
+          :icon="Trash2"
+          class="shrink-0"
+          :loading="deletingCat"
+          :disabled="!form.categoria_id || catLoading"
+          aria-label="Eliminar categoría seleccionada"
+          title="Eliminar categoría seleccionada"
+          @click="deleteCategoria"
+        >Eliminar</AppButton>
       </div>
       <div v-else class="flex gap-2">
         <input
@@ -99,7 +127,7 @@ async function createCategoria() {
           :class="inputStateClass(!!catError)"
           @keydown.enter.prevent="createCategoria"
         />
-        <AppButton :icon="Save" :loading="catLoading" class="shrink-0" @click="createCategoria">Crear</AppButton>
+        <AppButton :icon="Save" :loading="catLoading" :disabled="deletingCat" class="shrink-0" @click="createCategoria">Crear</AppButton>
         <AppButton variant="ghost" :icon="X" class="shrink-0" aria-label="Cancelar nueva categoría" @click="creatingCat = false; catError = ''" />
       </div>
       <p v-if="catError" class="mt-1 text-xs text-red-600">{{ catError }}</p>

@@ -90,6 +90,11 @@ function onCategoriaCreated(cat) {
   categorias.value = [...categorias.value, cat].sort((a, b) => a.nombre.localeCompare(b.nombre));
 }
 
+function onCategoriaDeleted(categoriaId) {
+  categorias.value = categorias.value.filter((cat) => cat.id !== categoriaId);
+  if (form.value.categoria_id === categoriaId) form.value.categoria_id = null;
+}
+
 // ── Páginas ─────────────────────────────────────────────────────────────
 function addPage() {
   paginas.value.push(newPage());
@@ -258,7 +263,13 @@ function cancel() {
 
         <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 class="mb-5 text-base font-semibold text-slate-900">Datos del libro</h2>
-          <BookForm v-model="form" :categorias="categorias" :errors="errors" @categoria-created="onCategoriaCreated" />
+          <BookForm
+            v-model="form"
+            :categorias="categorias"
+            :errors="errors"
+            @categoria-created="onCategoriaCreated"
+            @categoria-deleted="onCategoriaDeleted"
+          />
         </section>
 
         <section>

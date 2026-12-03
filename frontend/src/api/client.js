@@ -107,4 +107,5 @@ export const librosApi = {
 export const categoriasApi = {
   list: () => request("/api/admin/categorias"),
   create: (payload) => request("/api/admin/categorias", { method: "POST", body: payload }),
+  remove: (id) => request(`/api/admin/categorias/${id}`, { method: "DELETE" }),
 };
