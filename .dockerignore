@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env*
+**/.env*
+**/.venv/
+**/venv/
+**/__pycache__/
+**/*.py[cod]
+**/*.db
+**/*.sqlite*
+**/node_modules/
+frontend/dist/
+frontend/build/
+backend/.pytest_cache/
+backend/.mypy_cache/
+backend/.ruff_cache/

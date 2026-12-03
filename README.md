@@ -11,16 +11,18 @@ Monorepo con la API de la biblioteca virtual de Unity y su panel de administraci
 
 ### Puesta en marcha
 
-Desde `backend/`:
+Desde la raíz del repositorio:
 
 ```bash
+copy .env.example .env       # Windows: PowerShell
+# Linux / macOS: cp .env.example .env
+# Edita .env y genera JWT_SECRET (ver abajo).
+
+cd backend
 python -m venv .venv
 # Windows (PowerShell):  .venv\Scripts\Activate.ps1
 # Linux / macOS:         source .venv/bin/activate
 pip install -r requirements.txt
-
-cp .env.example .env        # Windows: copy .env.example .env
-# Editar .env: poner JWT_SECRET y CORS_ORIGINS (ver abajo)
 
 python seed.py              # opcional: datos de ejemplo
 python -m app.cli --username admin --email admin@example.com   # crea el primer usuario
@@ -29,15 +31,16 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 Documentación interactiva en `http://localhost:8000/docs`. Para probar rutas admin desde ahí: haz login en `POST /api/auth/login`, copia el `access_token` y pégalo en el botón **Authorize**.
 
-### Variables de entorno (`backend/.env`)
+### Variables de entorno (`.env` en la raíz)
 
 | Variable | Descripción |
 |---|---|
 | `JWT_SECRET` | **Obligatoria**, mínimo 32 bytes. Si falta o es corta, la API no arranca. Generar con `python -c "import secrets; print(secrets.token_hex(32))"`. Nunca se commitea. |
 | `JWT_EXPIRE_MINUTES` | Vida del token (default `60`). |
-| `CORS_ORIGINS` | Orígenes permitidos, separados por comas. Vacío = ninguno. En producción, solo los dominios reales del panel y del build de Unity WebGL. |
+| `CORS_ORIGINS` | Orígenes permitidos, separados por comas. En producción, incluye los dominios reales del panel y, si aplica, del build de Unity WebGL. |
 | `RATE_LIMIT_PER_MINUTE` | Límite por IP de los endpoints públicos (default `30`). |
-| `DB_PATH` | Ruta del archivo SQLite (default `biblioteca.db`). |
+| `DB_PATH` | Ruta del archivo SQLite (default `biblioteca.db`; Compose usa `/data/biblioteca.db` en producción). |
+| `VITE_API_URL` | URL pública del backend, sin barra final. Vite la incorpora al compilar el panel. |
 
 ### Crear usuarios
 
@@ -110,15 +113,14 @@ Panel de administración: login, lista de libros y editor de libros con páginas
 
 ### Puesta en marcha
 
-Requiere Node 20.19+ (o 22.12+) y el backend corriendo. Desde `frontend/`:
+Requiere Node 20.19+ (o 22.12+) y el backend corriendo. Desde la raíz, crea el `.env` compartido como se indica arriba, y desde `frontend/`:
 
 ```bash
 npm install
-cp .env.example .env        # Windows: copy .env.example .env
 npm run dev                 # http://localhost:5173
 ```
 
-`VITE_API_URL` en `frontend/.env` es la URL del backend (default `http://localhost:8000`). El origen del panel debe estar en `CORS_ORIGINS` del backend.
+Para desarrollo local, configura `VITE_API_URL=http://localhost:8000` y `CORS_ORIGINS=http://localhost:5173` en el `.env` de la raíz.
 
 Para producción: `npm run build` genera `frontend/dist/`, que se sirve como sitio estático. El servidor debe redirigir cualquier ruta a `index.html` (el router usa historial HTML5).
 
@@ -136,6 +138,21 @@ Vue 3, Vite, vue-router, Pinia, Tailwind por CDN (sin build de CSS), iconos de [
 | `/libros/:id` | Editar o eliminar libro. |
 
 Sin sesión, cualquier ruta redirige a `/login` y, tras iniciar sesión, vuelve a la página pedida. Si el backend responde `401` (token vencido o inválido), se cierra la sesión y se pide iniciar de nuevo.
+
+## Despliegue de producción con Dokploy
+
+1. Copia `.env.example` a `.env` en la raíz del repositorio y configura `JWT_SECRET`, `VITE_API_URL` y `CORS_ORIGINS`. Genera un secreto con `python -c "import secrets; print(secrets.token_hex(32))"`. `VITE_API_URL` debe ser la URL HTTPS pública de la API; `CORS_ORIGINS` debe incluir el origen HTTPS del panel y cualquier origen de Unity WebGL.
+2. En Dokploy, despliega el archivo `docker-compose.prod.yml`. La red externa `dokploy-network` debe existir (Dokploy normalmente la crea). El `.env` raíz se carga en el backend como variables de entorno y `VITE_API_URL` se usa como argumento de build del frontend.
+3. En los dominios de Dokploy, asigna manualmente el dominio del panel al servicio `biblioteca-frontend`, puerto `8080`, y el dominio del backend al servicio `biblioteca-api`, puerto `8000`. Los servicios no publican puertos directamente al host: Dokploy enruta el tráfico por `dokploy-network`.
+4. En Cloudflare, conserva el proxy habilitado para ambos registros y configura SSL/TLS en **Full (strict)**. Usa HTTPS en los dos dominios; actualiza `VITE_API_URL` y `CORS_ORIGINS` si cambian y vuelve a desplegar para reconstruir el frontend.
+
+SQLite persiste en el volumen Docker `biblioteca-data`. Para crear el primer usuario administrador en el contenedor desplegado:
+
+```bash
+docker compose -f docker-compose.prod.yml exec biblioteca-api python -m app.cli --username admin --email admin@example.com
+```
+
+El backend confía en los encabezados de proxy de Uvicorn para obtener la IP del cliente detrás de Dokploy/Cloudflare y aplicar el rate limit por IP. Por eso el puerto `8000` no se publica directamente; enruta la API exclusivamente a través del proxy de Dokploy.
 
 ### Contenido de las páginas
 
